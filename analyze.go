@@ -82,7 +82,7 @@ func gpsFindings(r *Report, log gnssLog) {
 			dt = 1
 		}
 		speedKmh := dist / (dt / 3600.0)
-		if dist > 5 && speedKmh > 3000 { // faster than any airliner
+		if dist > 5 && speedKmh > maxSpeedKmh { // faster than any airliner (tunable: --max-speed)
 			r.add(Finding{Title: "Impossible speed / teleport", Sev: SevCrit,
 				Desc: fmt.Sprintf("Position jumped %.1f km in %.0fs (%.0f km/h) between fix %d and %d — physically impossible, a classic spoof indicator.", dist, dt, speedKmh, i-1, i),
 				Loc:  fmt.Sprintf("fix#%d->%d", i-1, i), Mitre: []string{"T0830"},
@@ -95,7 +95,7 @@ func gpsFindings(r *Report, log gnssLog) {
 				Mitre: []string{"T0830"}, Rec: "Validate GNSS time against an independent NTP/RTC source."})
 		}
 		// altitude jump
-		if math.Abs(b.AltM-a.AltM) > 100 && dt < 5 {
+		if math.Abs(b.AltM-a.AltM) > maxAltJumpM && dt < 5 {
 			r.add(Finding{Title: "Altitude discontinuity", Sev: SevMed,
 				Desc:  fmt.Sprintf("Altitude changed %.0f m in %.0fs between fix %d and %d.", b.AltM-a.AltM, dt, i-1, i),
 				Mitre: []string{"T0830"}, Rec: "Correlate with barometric altimeter if available."})

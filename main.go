@@ -25,7 +25,7 @@ const SUBLINE = "NMEA · position jumps · time/altitude sanity · SNR uniformit
 
 const CATEGORY = "OWireless"
 
-const VERSION = "1.0"
+const VERSION = "2.0.0"
 
 const AUTHOR = "khaled.s.haddad"
 
@@ -56,6 +56,10 @@ func usage() {
 	sec("REPORTING")
 	fmt.Println("    --format FMT     txt | md | json | csv | sarif (default txt)")
 	fmt.Println("    --output FILE    write report to FILE instead of stdout")
+	fmt.Println("    --batch DIR      analyze every capture in a directory (aggregate table)")
+	fmt.Println("    --fail-on SEV    CI gate: exit 2 if any finding >= critical|high|medium|low")
+	fmt.Println("    --max-speed N    teleport speed threshold in km/h (default 3000)")
+	fmt.Println("    --max-alt-jump N altitude-jump threshold in metres (default 100)")
 	fmt.Println("    --no-color       disable ANSI colors")
 	fmt.Println()
 	sec("GENERAL")
@@ -98,7 +102,13 @@ func main() {
 	pathF := flag.String("path", "", "input file alias")
 	ncF := flag.Bool("no-color", false, "disable colors")
 	selfF := flag.Bool("selftest", false, "run internal self-tests")
+	batchF := flag.String("batch", "", "analyze every capture in a directory")
+	failOnF := flag.String("fail-on", "", "CI gate: exit 2 if any finding >= critical|high|medium|low")
+	maxSpeedF := flag.Float64("max-speed", maxSpeedKmh, "teleport speed threshold (km/h)")
+	maxAltF := flag.Float64("max-alt-jump", maxAltJumpM, "altitude-jump threshold (metres)")
 	flag.Parse()
+	maxSpeedKmh = *maxSpeedF
+	maxAltJumpM = *maxAltF
 
 	if *ncF {
 		noColor = true
@@ -113,6 +123,13 @@ func main() {
 	if *howtoF {
 		printHowto()
 		return
+	}
+	if failRank(*failOnF) < 0 {
+		errMsg("--fail-on must be one of: critical|high|medium|low|none")
+		os.Exit(2)
+	}
+	if *batchF != "" {
+		os.Exit(runBatch(*batchF, *formatF, *outputF, *failOnF))
 	}
 	src := firstNonEmpty(*inputF, *pcapF, *pathF)
 	if src == "" && !*demoF {
@@ -135,7 +152,15 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Printf("%s: wrote %s report to %s\n", APPNAME, *formatF, *outputF)
+		if code := gateExit(r, *failOnF); code != 0 {
+			warnMsg("--fail-on " + *failOnF + ": threshold met — exiting non-zero for CI.")
+			os.Exit(code)
+		}
 		return
 	}
 	fmt.Print(out)
+	if code := gateExit(r, *failOnF); code != 0 {
+		warnMsg("--fail-on " + *failOnF + ": threshold met — exiting non-zero for CI.")
+		os.Exit(code)
+	}
 }
